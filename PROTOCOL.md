@@ -39,15 +39,14 @@ disconnects or a network error occurs.
 
 ### UDP
 
-UDP is used to retrieve poll results without establishing
-a connection.
+UDP is only used for the RESULTS command. Reading results does
+not change anything, so if a datagram is lost, the user can simply
+ask again. CREATE and VOTE stay on TCP: a lost or repeated vote
+would give wrong results.
 
 Unlike TCP, UDP does not guarantee that a message is received.
 
 The server listens on port 12346 by default.
-
-The UDP message format and timeout behavior will be defined
-in the UDP section.
 
 ### Message format
 
@@ -267,17 +266,103 @@ on the closed connection.
 
 ### UDP messages
 
-To be completed in the UDP protocol issue.
+Only `RESULTS` is available over UDP.
+
+- One request is one datagram and one response is one datagram:
+  the end of the datagram is the end of the message. A trailing
+  `\n` is ignored.
+- A datagram is at most 1024 bytes. This is enough because a poll
+  has at most 10 options of at most 64 bytes.
+- The client waits 2 seconds for the answer. If nothing arrives,
+  it tells the user, who can send the request again.
+
+#### RESULTS
+
+Request: `RESULTS <poll-id>`
+
+Response, on one line: `<option>=<votes>;<option>=<votes>;...`
+
+```
+RESULTS 1
+Java=0;C++=1;Python=0
+```
+
+Possible errors: invalid arguments, poll not found.
+
+#### Errors
+
+The error codes are the same as in TCP. A command that only
+exists in TCP is answered with `ERROR 5 Unsupported transport`.
+
+| Request | Response |
+| --- | --- |
+| `HELLO` | `ERROR 1 Unknown command` |
+| `RESULTS abc` | `ERROR 2 Invalid arguments` |
+| `RESULTS 99` | `ERROR 3 Poll not found` |
+| `CREATE`, `LIST`, `SHOW`, `VOTE` or `QUIT` | `ERROR 5 Unsupported transport` |
 
 ## 4. Examples
 
 ### Successful communication
 
-To be completed with a communication sequence diagram.
+TCP: the client creates a poll, votes, reads the results and leaves.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    C->>S: connect (TCP, port 12345)
+    C->>S: CREATE "Favorite language?" "Java" "C++" "Python"
+    S-->>C: OK 1
+    C->>S: VOTE 1 2
+    S-->>C: OK
+    C->>S: RESULTS 1
+    S-->>C: Java: 0
+    S-->>C: C++: 1
+    S-->>C: Python: 0
+    S-->>C: END
+    C->>S: QUIT
+    S-->>C: OK
+    S-xC: close connection
+```
+
+UDP: one datagram for the request, one for the response.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    C->>S: RESULTS 1 (UDP datagram, port 12346)
+    S-->>C: Java=0;C++=1;Python=0 (UDP datagram)
+```
 
 ### Unsuccessful communication
 
-To be completed with an error sequence diagram.
+TCP: the connection stays open after an error.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    C->>S: VOTE 99 1
+    S-->>C: ERROR 3 Poll not found
+    C->>S: HELLO
+    S-->>C: ERROR 1 Unknown command
+    C->>S: VOTE abc
+    S-->>C: ERROR 2 Invalid arguments
+```
+
+UDP: a TCP-only command, then a lost datagram.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    C->>S: VOTE 1 2 (UDP datagram)
+    S-->>C: ERROR 5 Unsupported transport
+    C-xS: RESULTS 1 (datagram lost)
+    Note over C: no answer after 2 seconds, the user can try again
+```
 
 ---
 
@@ -290,3 +375,6 @@ To be completed with an error sequence diagram.
 
 ChatGPT was used to help define, structure and write
 the application protocol specification.
+
+Claude (Anthropic) helped write the UDP section and the
+sequence diagrams.
