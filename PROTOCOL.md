@@ -333,7 +333,7 @@ sequenceDiagram
     participant C as Client
     participant S as Server
     C->>S: RESULTS 1 (UDP datagram, port 12346)
-    S-->>C: Java=0;C++=1;Python=0 (UDP datagram)
+    S-->>C: Java=0#59;C++=1#59;Python=0 (UDP datagram)
 ```
 
 ### Unsuccessful communication
